@@ -1,3 +1,4 @@
+// lib/data/offers_store.dart
 import 'dart:convert';
 import 'dart:math' show min;
 
@@ -7,25 +8,64 @@ import 'api_client.dart';
 import 'skills_store.dart';
 
 class Offer {
+  final String? id;
   final String title;
   final String company;
   final List<String> required;
-  const Offer(this.title, this.company, this.required);
+  final String url;
+  final String status;
+  final DateTime? appliedAt;
+
+  const Offer(
+    this.title,
+    this.company,
+    this.required, {
+    this.id,
+    this.url = '',
+    this.status = 'saved',
+    this.appliedAt,
+  });
+
+  Offer copyWith({String? id, String? status, DateTime? appliedAt}) => Offer(
+    title,
+    company,
+    required,
+    id: id ?? this.id,
+    url: url,
+    status: status ?? this.status,
+    appliedAt: appliedAt ?? this.appliedAt,
+  );
 
   Map<String, dynamic> toJson() => {
     'title': title,
     'company': company,
     'required': required,
+    'url': url,
+    'status': status,
   };
 
   factory Offer.fromJson(Map<String, dynamic> j) => Offer(
     (j['title'] ?? '') as String,
     (j['company'] ?? '') as String,
     List<String>.from(j['required'] as List),
+    id: j['id'] as String?,
+    url: (j['url'] ?? '') as String,
+    status: (j['status'] ?? 'saved') as String,
+    appliedAt: j['appliedAt'] == null
+        ? null
+        : DateTime.tryParse(j['appliedAt'] as String)?.toLocal(),
   );
 }
 
-/// Offers saved by the user. Filled from the API at startup.
+/// Application status of an offer, in order.
+const offerStatuses = {
+  'saved': 'Saved',
+  'applied': 'Applied',
+  'interview': 'Interview',
+  'offer': 'Offer',
+  'rejected': 'Rejected',
+};
+
 /// Sample offers: what guests see, and what new accounts start with.
 const sampleOffers = [
   Offer('Data Analyst Intern', 'Company A', [
@@ -57,15 +97,37 @@ Future<void> loadOffers() async {
       .toList();
 }
 
-void addOffer(Offer o) {
+Future<void> addOffer(Offer o) async {
   offers.value = [o, ...offers.value];
-  api('POST', '/offers', o.toJson());
+  final r = await api('POST', '/offers', o.toJson());
+  if (r == null || r.statusCode != 201) return;
+
+  final id = (jsonDecode(r.body) as Map<String, dynamic>)['id'] as String?;
+  if (id == null) return;
+  offers.value = [
+    for (final x in offers.value) identical(x, o) ? o.copyWith(id: id) : x,
+  ];
+}
+
+Future<void> setOfferStatus(Offer o, String status) async {
+  final updated = o.copyWith(
+    status: status,
+    appliedAt: status == 'applied' && o.appliedAt == null
+        ? DateTime.now()
+        : null,
+  );
+  offers.value = [for (final x in offers.value) identical(x, o) ? updated : x];
+  if (o.id != null) api('PUT', '/offers/${o.id}', {'status': status});
+}
+
+Future<void> removeOffer(Offer o) async {
+  offers.value = offers.value.where((x) => !identical(x, o)).toList();
+  if (o.id != null) api('DELETE', '/offers/${o.id}');
 }
 
 bool hasSkill(List<String> skills, String s) =>
     skills.any((m) => m.toLowerCase() == s.toLowerCase());
 
-/// Match score (0-100) between one offer and the user's skills.
 /// Level an offer is assumed to expect (2 = intermediate).
 const kRequiredLevel = 2;
 

@@ -142,7 +142,13 @@ class _LoginPageState extends State<LoginPage> {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () {
-                      // TODO: navigate to forgot password
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Password reset is not available yet. You can create a new account.',
+                          ),
+                        ),
+                      );
                     },
                     child: const Text('Forgot password?'),
                   ),

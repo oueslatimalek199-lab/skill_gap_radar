@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/offers_store.dart';
 import '../../data/skills_store.dart';
@@ -102,20 +103,6 @@ class DashboardPage extends StatelessWidget {
                                   Expanded(
                                     child: Text(m.key, style: text.titleMedium),
                                   ),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: TextButton.icon(
-                                      onPressed: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const LearningPathPage(),
-                                        ),
-                                      ),
-                                      icon: const Icon(Icons.school_outlined),
-                                      label: const Text('Learning path'),
-                                    ),
-                                  ),
                                   Text(
                                     '${m.value}/${list.length} offers',
                                     style: text.bodySmall?.copyWith(
@@ -138,37 +125,207 @@ class DashboardPage extends StatelessWidget {
                             ],
                           ),
                         ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LearningPathPage(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.school_outlined),
+                        label: const Text('Learning path'),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // offers with their score
+            // offers with their score and application status
             Text('Saved offers', style: text.titleMedium),
             const SizedBox(height: AppSpacing.sm),
-            for (final o in list)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Card(
-                  child: ListTile(
-                    title: Text(o.title, style: text.titleMedium),
-                    subtitle: Text(o.company, style: text.bodySmall),
-                    trailing: Text(
-                      '${matchScore(o, skills)}%',
-                      style: text.titleMedium?.copyWith(
-                        color: AppColors.scoreColor(
-                          matchScore(o, skills).toDouble(),
-                        ),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            for (final o in list) _OfferTile(offer: o, skills: skills),
           ],
         );
       },
+    );
+  }
+}
+
+class _OfferTile extends StatelessWidget {
+  final Offer offer;
+  final List<String> skills;
+  const _OfferTile({required this.offer, required this.skills});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final score = matchScore(offer, skills);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(offer.title, style: text.titleMedium),
+                        Text(offer.company, style: text.bodySmall),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '$score%',
+                    style: text.titleMedium?.copyWith(
+                      color: AppColors.scoreColor(score.toDouble()),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (v) {
+                      if (v == 'delete') _confirmDelete(context, offer);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'delete', child: Text('Delete offer')),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  _StatusChip(status: offer.status),
+                  if (offer.appliedAt != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: AppSpacing.sm),
+                      child: Text(
+                        _date(offer.appliedAt!),
+                        style: text.bodySmall,
+                      ),
+                    ),
+                  const Spacer(),
+                  if (offer.status == 'saved')
+                    FilledButton.tonalIcon(
+                      onPressed: () => _apply(context, offer),
+                      icon: const Icon(Icons.send_outlined, size: 18),
+                      label: const Text('Apply'),
+                    )
+                  else
+                    PopupMenuButton<String>(
+                      tooltip: 'Change status',
+                      icon: const Icon(Icons.more_horiz),
+                      onSelected: (s) => setOfferStatus(offer, s),
+                      itemBuilder: (_) => [
+                        for (final e in offerStatuses.entries)
+                          PopupMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _date(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+Future<void> _apply(BuildContext context, Offer o) async {
+  final uri = Uri.tryParse(o.url);
+  final hasLink = uri != null && uri.hasScheme && uri.host.isNotEmpty;
+  if (hasLink) {
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+  if (!context.mounted) return;
+
+  final applied = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Did you apply?'),
+      content: Text(
+        hasLink
+            ? 'Mark "${o.title}" as applied once you have sent your application.'
+            : 'No link is saved for this offer. Mark "${o.title}" as applied?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Not yet'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Mark as applied'),
+        ),
+      ],
+    ),
+  );
+  if (applied == true) setOfferStatus(o, 'applied');
+}
+
+Future<void> _confirmDelete(BuildContext context, Offer o) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Delete this offer?'),
+      content: Text('"${o.title}" will be removed from your dashboard.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) removeOffer(o);
+}
+
+class _StatusChip extends StatelessWidget {
+  final String status;
+  const _StatusChip({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = switch (status) {
+      'applied' => scheme.primary,
+      'interview' => AppColors.amber,
+      'offer' => AppColors.success,
+      'rejected' => AppColors.danger,
+      _ => scheme.onSurfaceVariant,
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      child: Text(
+        offerStatuses[status] ?? status,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

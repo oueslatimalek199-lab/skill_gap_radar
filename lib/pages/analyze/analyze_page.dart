@@ -15,6 +15,7 @@ class AnalyzePage extends StatefulWidget {
 class _AnalyzePageState extends State<AnalyzePage> {
   final _title = TextEditingController();
   final _company = TextEditingController();
+  final _url = TextEditingController();
   final _text = TextEditingController();
   Offer? _result;
   bool _nothingFound = false;
@@ -23,6 +24,7 @@ class _AnalyzePageState extends State<AnalyzePage> {
   void dispose() {
     _title.dispose();
     _company.dispose();
+    _url.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -41,6 +43,7 @@ class _AnalyzePageState extends State<AnalyzePage> {
                   ? 'Unknown company'
                   : _company.text.trim(),
               required,
+              url: _url.text.trim(),
             );
     });
   }
@@ -54,6 +57,7 @@ class _AnalyzePageState extends State<AnalyzePage> {
     );
     _title.clear();
     _company.clear();
+    _url.clear();
     _text.clear();
     setState(() => _result = null);
   }
@@ -80,6 +84,15 @@ class _AnalyzePageState extends State<AnalyzePage> {
         TextField(
           controller: _company,
           decoration: const InputDecoration(labelText: 'Company'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _url,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Offer link (optional)',
+            prefixIcon: Icon(Icons.link),
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         TextField(

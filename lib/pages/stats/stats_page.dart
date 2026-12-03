@@ -115,9 +115,84 @@ class StatsPage extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('APPLICATIONS', style: text.labelSmall),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Where your offers stand.',
+                      style: text.bodySmall,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    _Funnel(list: list),
+                  ],
+                ),
+              ),
+            ),
           ],
         );
       },
+    );
+  }
+}
+
+class _Funnel extends StatelessWidget {
+  final List<Offer> list;
+  const _Funnel({required this.list});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final counts = {
+      for (final key in offerStatuses.keys)
+        key: list.where((o) => o.status == key).length,
+    };
+    final biggest = counts.values.fold<int>(1, (a, b) => b > a ? b : a);
+
+    return Column(
+      children: [
+        for (final e in offerStatuses.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 84,
+                  child: Text(e.value, style: text.bodyMedium),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: counts[e.key]! / biggest,
+                      minHeight: 8,
+                      color: switch (e.key) {
+                        'offer' => AppColors.success,
+                        'rejected' => AppColors.danger,
+                        'interview' => AppColors.amber,
+                        _ => RadarChartColors.userStroke,
+                      },
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 32,
+                  child: Text(
+                    '${counts[e.key]}',
+                    textAlign: TextAlign.end,
+                    style: text.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

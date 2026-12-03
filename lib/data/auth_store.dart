@@ -10,6 +10,10 @@ String? authToken;
 String userName = '';
 bool get isLoggedIn => authToken != null;
 
+/// Called when the API rejects the saved token (expired or invalid).
+/// main.dart sets it to send the user back to the welcome screen.
+void Function()? onSessionExpired;
+
 Future<void> loadSession() async {
   final p = await SharedPreferences.getInstance();
   authToken = p.getString('token');
@@ -39,7 +43,7 @@ Future<String?> _auth(String path, Map<String, String> body) async {
       Uri.parse('$apiBase$path'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode(body),
-    );
+    ).timeout(const Duration(seconds: 10));
     final data = jsonDecode(r.body) as Map<String, dynamic>;
     if (r.statusCode == 200 || r.statusCode == 201) {
       authToken = data['token'] as String;

@@ -1,8 +1,8 @@
 // lib/pages/skills/my_skills_page.dart
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
 import '../../data/skills_store.dart';
+import '../../theme/app_theme.dart';
 
 const _suggestions = [
   'Flutter',
@@ -47,7 +47,7 @@ class _MySkillsPageState extends State<MySkillsPage> {
       body: SafeArea(
         child: ValueListenableBuilder<List<String>>(
           valueListenable: mySkills,
-          builder: (_, skills, __) {
+          builder: (_, skills, _) {
             final available = _suggestions
                 .where(
                   (s) => !skills.any((m) => m.toLowerCase() == s.toLowerCase()),
