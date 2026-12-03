@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../data/auth_store.dart';
+import '../../data/offers_store.dart';
+import '../../data/session.dart';
 import '../../data/skills_store.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
@@ -8,8 +11,6 @@ import '../skills/my_skills_page.dart';
 import '../stats/stats_page.dart';
 import '../welcome/welcome_page.dart';
 import 'dashboard_page.dart';
-import '../../data/auth_store.dart';
-import '../../data/session.dart';
 
 class HomeShell extends StatefulWidget {
   final bool isGuest;
@@ -79,16 +80,23 @@ class _HomeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
 
-    return ValueListenableBuilder<List<String>>(
-      valueListenable: mySkills,
-      builder: (_, skills, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([mySkills, offers]),
+      builder: (context, _) {
+        final skills = mySkills.value;
+        final offerList = offers.value;
         final skillCount = skills.length;
+        final appliedCount =
+            offerList.where((o) => o.status != 'saved').length;
         final ready = skillCount >= 2;
+        final greeting = userName.trim().isEmpty
+            ? 'Welcome back'
+            : 'Welcome back, ${userName.trim()}';
 
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.lg),
           children: [
-            Text('Welcome back', style: text.headlineLarge),
+            Text(greeting, style: text.headlineLarge),
             const SizedBox(height: AppSpacing.sm),
             Text(
               ready
@@ -98,11 +106,33 @@ class _HomeTab extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // summary card
-            _StatCard(
-              title: 'Skills',
-              value: '$skillCount',
-              color: AppColors.radarDeep,
+            // summary cards
+            Row(
+              children: [
+                Expanded(
+                  child: _StatCard(
+                    title: 'Skills',
+                    value: '$skillCount',
+                    color: AppColors.radarDeep,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _StatCard(
+                    title: 'Offers',
+                    value: '${offerList.length}',
+                    color: AppColors.violet,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _StatCard(
+                    title: 'Applied',
+                    value: '$appliedCount',
+                    color: AppColors.success,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.lg),
 

@@ -5,6 +5,7 @@ import 'dart:math' show min;
 import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
+import 'auth_store.dart';
 import 'skills_store.dart';
 
 class Offer {
@@ -15,6 +16,7 @@ class Offer {
   final String url;
   final String status;
   final DateTime? appliedAt;
+  final String note;
 
   const Offer(
     this.title,
@@ -24,16 +26,28 @@ class Offer {
     this.url = '',
     this.status = 'saved',
     this.appliedAt,
+    this.note = '',
   });
 
-  Offer copyWith({String? id, String? status, DateTime? appliedAt}) => Offer(
-    title,
-    company,
-    required,
+  Offer copyWith({
+    String? id,
+    String? title,
+    String? company,
+    List<String>? required,
+    String? url,
+    String? status,
+    DateTime? appliedAt,
+    bool clearAppliedAt = false,
+    String? note,
+  }) => Offer(
+    title ?? this.title,
+    company ?? this.company,
+    required ?? this.required,
     id: id ?? this.id,
-    url: url,
+    url: url ?? this.url,
     status: status ?? this.status,
-    appliedAt: appliedAt ?? this.appliedAt,
+    appliedAt: clearAppliedAt ? null : (appliedAt ?? this.appliedAt),
+    note: note ?? this.note,
   );
 
   Map<String, dynamic> toJson() => {
@@ -42,19 +56,40 @@ class Offer {
     'required': required,
     'url': url,
     'status': status,
+    'note': note,
   };
 
   factory Offer.fromJson(Map<String, dynamic> j) => Offer(
     (j['title'] ?? '') as String,
     (j['company'] ?? '') as String,
-    List<String>.from(j['required'] as List),
+    List<String>.from((j['required'] as List?) ?? const []),
     id: j['id'] as String?,
     url: (j['url'] ?? '') as String,
     status: (j['status'] ?? 'saved') as String,
     appliedAt: j['appliedAt'] == null
         ? null
         : DateTime.tryParse(j['appliedAt'] as String)?.toLocal(),
+    note: (j['note'] ?? '') as String,
   );
+}
+
+/// Normalizes an offer URL (adds `https://` if missing) and returns null if invalid.
+Uri? parseOfferUri(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return null;
+  final withScheme = trimmed.contains('://') ? trimmed : 'https://$trimmed';
+  final uri = Uri.tryParse(withScheme);
+  if (uri == null || !uri.hasScheme || uri.host.isEmpty) return null;
+  if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+  if (!uri.host.contains('.') && uri.host != 'localhost') return null;
+  return uri;
+}
+
+/// Returns a clean URL string if valid, otherwise returns the trimmed input.
+String normalizeOfferUrl(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+  return parseOfferUri(trimmed)?.toString() ?? trimmed;
 }
 
 /// Application status of an offer, in order.
@@ -89,40 +124,115 @@ final ValueNotifier<List<Offer>> offers = ValueNotifier<List<Offer>>(
   List.of(sampleOffers),
 );
 
-Future<void> loadOffers() async {
+bool _sameOffer(Offer a, Offer b) =>
+    (a.id != null && b.id != null) ? a.id == b.id : identical(a, b);
+
+void _replaceOffer(Offer target, Offer updated) {
+  offers.value = [
+    for (final x in offers.value) _sameOffer(x, target) ? updated : x,
+  ];
+}
+
+Future<bool> loadOffers() async {
   final r = await api('GET', '/offers');
-  if (r == null || r.statusCode != 200) return;
+  if (r == null) return true;
+  if (r.statusCode == 401) return false;
+  if (r.statusCode != 200) return true;
   offers.value = (jsonDecode(r.body) as List)
       .map((e) => Offer.fromJson(e as Map<String, dynamic>))
       .toList();
+  return true;
 }
 
 Future<void> addOffer(Offer o) async {
-  offers.value = [o, ...offers.value];
-  final r = await api('POST', '/offers', o.toJson());
+  final clean = o.copyWith(url: normalizeOfferUrl(o.url));
+  offers.value = [clean, ...offers.value];
+  final r = await api('POST', '/offers', clean.toJson());
   if (r == null || r.statusCode != 201) return;
 
-  final id = (jsonDecode(r.body) as Map<String, dynamic>)['id'] as String?;
-  if (id == null) return;
-  offers.value = [
-    for (final x in offers.value) identical(x, o) ? o.copyWith(id: id) : x,
-  ];
+  final created = Offer.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  _replaceOffer(clean, created);
+}
+
+Future<void> applyToOffer(Offer o, {String? url, String? note}) async {
+  final nextUrl = url != null ? normalizeOfferUrl(url) : o.url;
+  final nextNote = note != null ? note.trim() : o.note;
+  final updated = o.copyWith(
+    status: 'applied',
+    appliedAt: o.appliedAt ?? DateTime.now(),
+    url: nextUrl,
+    note: nextNote,
+  );
+  _replaceOffer(o, updated);
+
+  if (o.id != null) {
+    final r = await api('PUT', '/offers/${o.id}', {
+      'status': 'applied',
+      'url': nextUrl,
+      'note': nextNote,
+    });
+    if (r != null && r.statusCode == 200) {
+      _replaceOffer(
+        updated,
+        Offer.fromJson(jsonDecode(r.body) as Map<String, dynamic>),
+      );
+    }
+  } else if (isLoggedIn) {
+    final r = await api('POST', '/offers', updated.toJson());
+    if (r != null && r.statusCode == 201) {
+      _replaceOffer(
+        updated,
+        Offer.fromJson(jsonDecode(r.body) as Map<String, dynamic>),
+      );
+    }
+  }
+}
+
+Future<void> updateOfferDetails(Offer o, {String? url, String? note}) async {
+  final nextUrl = url != null ? normalizeOfferUrl(url) : o.url;
+  final nextNote = note != null ? note.trim() : o.note;
+  final updated = o.copyWith(url: nextUrl, note: nextNote);
+  _replaceOffer(o, updated);
+
+  if (o.id != null) {
+    final r = await api('PUT', '/offers/${o.id}', {
+      'url': nextUrl,
+      'note': nextNote,
+    });
+    if (r != null && r.statusCode == 200) {
+      _replaceOffer(
+        updated,
+        Offer.fromJson(jsonDecode(r.body) as Map<String, dynamic>),
+      );
+    }
+  }
 }
 
 Future<void> setOfferStatus(Offer o, String status) async {
   final updated = o.copyWith(
     status: status,
+    clearAppliedAt: status == 'saved',
     appliedAt: status == 'applied' && o.appliedAt == null
         ? DateTime.now()
         : null,
   );
-  offers.value = [for (final x in offers.value) identical(x, o) ? updated : x];
-  if (o.id != null) api('PUT', '/offers/${o.id}', {'status': status});
+  _replaceOffer(o, updated);
+  if (o.id != null) {
+    final r = await api('PUT', '/offers/${o.id}', {'status': status});
+    if (r != null && r.statusCode == 200) {
+      _replaceOffer(
+        updated,
+        Offer.fromJson(jsonDecode(r.body) as Map<String, dynamic>),
+      );
+    }
+  }
 }
 
-Future<void> removeOffer(Offer o) async {
-  offers.value = offers.value.where((x) => !identical(x, o)).toList();
-  if (o.id != null) api('DELETE', '/offers/${o.id}');
+Future<void> deleteOffer(Offer o) async {
+  offers.value = offers.value.where((x) => !_sameOffer(x, o)).toList();
+  if (o.id != null) {
+    await api('DELETE', '/offers/${o.id}');
+  }
 }
 
 bool hasSkill(List<String> skills, String s) =>

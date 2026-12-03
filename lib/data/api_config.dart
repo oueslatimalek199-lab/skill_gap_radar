@@ -1,7 +1,7 @@
 // lib/data/api_config.dart
 import 'package:flutter/foundation.dart';
 
-/// Set at launch with --dart-define=API_URL=http://<pc-ip>:3000/api
+/// Set at launch with `--dart-define=API_URL=http://<pc-ip>:3000/api`
 const _override = String.fromEnvironment('API_URL');
 
 String get apiBase {

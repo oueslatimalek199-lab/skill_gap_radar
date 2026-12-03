@@ -1,8 +1,8 @@
 // lib/pages/skills/my_skills_page.dart
 import 'package:flutter/material.dart';
 
-import '../../data/skills_store.dart';
 import '../../theme/app_theme.dart';
+import '../../data/skills_store.dart';
 
 const _suggestions = [
   'Flutter',

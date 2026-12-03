@@ -32,7 +32,7 @@ class _RadarLogoState extends State<RadarLogo>
     final grid = Theme.of(context).colorScheme.outline;
     return AnimatedBuilder(
       animation: _controller,
-      builder: (_, __) => CustomPaint(
+      builder: (_, _) => CustomPaint(
         size: Size.square(widget.size),
         painter: _RadarPainter(
           angle: _controller.value * 2 * math.pi,
@@ -55,7 +55,11 @@ class _RadarPainter extends CustomPainter {
     final rect = Rect.fromCircle(center: c, radius: r);
 
     // Background disc
-    canvas.drawCircle(c, r, Paint()..color = AppColors.radar.withOpacity(0.05));
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = AppColors.radar.withValues(alpha: 0.05),
+    );
 
     // Grid rings + crosshair
     final gridPaint = Paint()
@@ -73,8 +77,8 @@ class _RadarPainter extends CustomPainter {
       ..shader = SweepGradient(
         colors: [
           Colors.transparent,
-          AppColors.radar.withOpacity(0.0),
-          AppColors.radar.withOpacity(0.55),
+          AppColors.radar.withValues(alpha: 0.0),
+          AppColors.radar.withValues(alpha: 0.55),
         ],
         stops: const [0.0, 0.7, 1.0],
         transform: GradientRotation(angle),

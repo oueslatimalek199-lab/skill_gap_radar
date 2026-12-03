@@ -3,31 +3,17 @@ const mongoose = require('mongoose');
 const cors = require('cors');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const {
-  cleanText,
-  clampLevel,
-  cleanUrl,
-  cleanSkills,
-  makeRateLimiter,
-} = require('./helpers');
 
-// Configuration (override with environment variables).
-const PORT = process.env.PORT || 3000;
-const MONGO_URI =
-  process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/skill_gap_radar';
+// In production, set the JWT_SECRET environment variable.
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
-if (!process.env.JWT_SECRET) {
-  console.warn('Warning: using the development JWT secret. Set JWT_SECRET in production.');
-}
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json());
 
 const EN = { locale: 'en', strength: 2 }; // case-insensitive comparisons
 const owner = { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true };
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const authLimiter = makeRateLimiter({ max: 20 });
 
 // ---------- models ----------
 const STATUSES = ['saved', 'applied', 'interview', 'offer', 'rejected'];
@@ -65,6 +51,7 @@ const Offer = mongoose.model(
       url: { type: String, default: '' },
       status: { type: String, enum: STATUSES, default: 'saved' },
       appliedAt: Date,
+      note: { type: String, default: '' },
     },
     { timestamps: true }
   )
@@ -81,6 +68,7 @@ const sampleOffers = [
   { title: 'BI Developer', company: 'Company D', required: ['SQL', 'Power BI', 'Python', 'Docker'] },
 ];
 
+const clampLevel = (v) => Math.min(3, Math.max(1, Number(v) || 2));
 const sign = (user) => jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '7d' });
 
 // ---------- auth ----------
@@ -96,15 +84,14 @@ function auth(req, res, next) {
   }
 }
 
-app.post('/api/auth/register', authLimiter, wrap(async (req, res) => {
-  const name = cleanText(req.body.name, 80);
-  const email = cleanText(req.body.email, 120).toLowerCase();
+app.post('/api/auth/register', wrap(async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
 
   if (name.length < 2) return res.status(400).json({ error: 'Enter your name' });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Enter a valid email' });
   if (password.length < 8) return res.status(400).json({ error: 'Password needs at least 8 characters' });
-  if (password.length > 72) return res.status(400).json({ error: 'Password is too long (72 characters max)' });
   if (await User.findOne({ email })) return res.status(409).json({ error: 'This email is already registered' });
 
   const user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 10) });
@@ -112,8 +99,8 @@ app.post('/api/auth/register', authLimiter, wrap(async (req, res) => {
   res.status(201).json({ token: sign(user), name: user.name, email: user.email });
 }));
 
-app.post('/api/auth/login', authLimiter, wrap(async (req, res) => {
-  const email = cleanText(req.body.email, 120).toLowerCase();
+app.post('/api/auth/login', wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   const user = await User.findOne({ email });
   const ok = user && (await bcrypt.compare(password, user.passwordHash));
@@ -128,7 +115,7 @@ app.get('/api/skills', auth, wrap(async (req, res) => {
 }));
 
 app.post('/api/skills', auth, wrap(async (req, res) => {
-  const name = cleanText(req.body.name, 40);
+  const name = String(req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'name is required' });
   const level = clampLevel(req.body.level);
   const exists = await Skill.findOne({ userId: req.userId, name }).collation(EN);
@@ -156,6 +143,7 @@ const offerOut = (o) => ({
   url: o.url || '',
   status: o.status || 'saved',
   appliedAt: o.appliedAt || null,
+  note: o.note || '',
 });
 
 app.get('/api/offers', auth, wrap(async (req, res) => {
@@ -164,40 +152,52 @@ app.get('/api/offers', auth, wrap(async (req, res) => {
 }));
 
 app.post('/api/offers', auth, wrap(async (req, res) => {
-  const title = cleanText(req.body.title, 120);
-  const company = cleanText(req.body.company, 120);
-  const required = cleanSkills(req.body.required);
-  if (!title || !Array.isArray(req.body.required)) {
+  const { title, company, required, url, status, note } = req.body;
+  if (!title || !Array.isArray(required)) {
     return res.status(400).json({ error: 'title and required[] are needed' });
   }
+  const safeStatus = STATUSES.includes(status) ? status : 'saved';
   const offer = await Offer.create({
     userId: req.userId,
     title,
     company,
     required,
-    url: cleanUrl(req.body.url),
+    url: String(url || '').trim(),
+    status: safeStatus,
+    appliedAt: safeStatus === 'applied' ? new Date() : undefined,
+    note: String(note || '').trim(),
   });
   res.status(201).json(offerOut(offer));
 }));
 
 app.put('/api/offers/:id', auth, wrap(async (req, res) => {
-  const status = String(req.body.status || '');
-  if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' });
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid id' });
 
   const offer = await Offer.findOne({ _id: req.params.id, userId: req.userId });
   if (!offer) return res.status(404).json({ error: 'Offer not found' });
 
-  offer.status = status;
-  if (status === 'applied' && !offer.appliedAt) offer.appliedAt = new Date();
+  if (req.body.status !== undefined) {
+    const status = String(req.body.status || '');
+    if (!STATUSES.includes(status)) return res.status(400).json({ error: 'Invalid status' });
+    offer.status = status;
+    if (status === 'applied' && !offer.appliedAt) offer.appliedAt = new Date();
+    if (status === 'saved') offer.appliedAt = null;
+  }
+  if (req.body.url !== undefined) {
+    offer.url = String(req.body.url || '').trim();
+  }
+  if (req.body.note !== undefined) {
+    offer.note = String(req.body.note || '').trim();
+  }
+
   await offer.save();
   res.json(offerOut(offer));
 }));
 
 app.delete('/api/offers/:id', auth, wrap(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid id' });
-  const result = await Offer.deleteOne({ _id: req.params.id, userId: req.userId });
-  if (result.deletedCount === 0) return res.status(404).json({ error: 'Offer not found' });
+  const deleted = await Offer.findOneAndDelete({ _id: req.params.id, userId: req.userId });
+  if (!deleted) return res.status(404).json({ error: 'Offer not found' });
   res.json({ ok: true });
 }));
 
@@ -210,23 +210,20 @@ app.get('/api/snapshots', auth, wrap(async (req, res) => {
 app.post('/api/snapshots', auth, wrap(async (req, res) => {
   const score = Number(req.body.score);
   if (Number.isNaN(score)) return res.status(400).json({ error: 'score is required' });
-  await Snapshot.create({ userId: req.userId, score: Math.min(100, Math.max(0, score)) });
+  await Snapshot.create({ userId: req.userId, score });
   res.status(201).json({ score });
 }));
 
 // ---------- errors + start ----------
-app.use((req, res) => res.status(404).json({ error: 'Not found' }));
-
 app.use((err, _req, res, _next) => {
-  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
   console.error(err);
   res.status(500).json({ error: 'Server error' });
 });
 
 mongoose
-  .connect(MONGO_URI)
+  .connect('mongodb://127.0.0.1:27017/skill_gap_radar')
   .then(() => {
     console.log('MongoDB connected');
-    app.listen(PORT, () => console.log(`API on http://localhost:${PORT}`));
+    app.listen(3000, () => console.log('API on http://localhost:3000'));
   })
   .catch((e) => console.error('MongoDB error:', e.message));

@@ -144,6 +144,13 @@ class _SkillStep extends StatelessWidget {
                 children: [
                   if (docs != null)
                     OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                      ),
                       onPressed: () => launchUrl(
                         Uri.parse(docs),
                         mode: LaunchMode.externalApplication,
@@ -152,6 +159,13 @@ class _SkillStep extends StatelessWidget {
                       label: const Text('Official docs'),
                     ),
                   OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                    ),
                     onPressed: () => launchUrl(
                       _videos(name),
                       mode: LaunchMode.externalApplication,

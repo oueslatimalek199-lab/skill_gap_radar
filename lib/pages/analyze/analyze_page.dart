@@ -30,9 +30,15 @@ class _AnalyzePageState extends State<AnalyzePage> {
   }
 
   void _analyze() {
+    if (_text.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Paste the job offer text first')),
+      );
+      return;
+    }
     final required = extractSkills(_text.text);
     setState(() {
-      _nothingFound = required.isEmpty && _text.text.trim().isNotEmpty;
+      _nothingFound = required.isEmpty;
       _result = required.isEmpty
           ? null
           : Offer(
@@ -43,15 +49,16 @@ class _AnalyzePageState extends State<AnalyzePage> {
                   ? 'Unknown company'
                   : _company.text.trim(),
               required,
-              url: _url.text.trim(),
+              url: normalizeOfferUrl(_url.text),
             );
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
     final r = _result;
     if (r == null) return;
-    addOffer(r);
+    await addOffer(r);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Offer saved to your dashboard')),
     );

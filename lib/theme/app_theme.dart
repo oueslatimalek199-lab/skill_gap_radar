@@ -326,7 +326,7 @@ class AppTheme {
 
       chipTheme: ChipThemeData(
         backgroundColor: surfaceHigh,
-        selectedColor: primary.withOpacity(0.18),
+        selectedColor: primary.withValues(alpha: 0.18),
         side: BorderSide(color: outline),
         labelStyle: textTheme.bodySmall?.copyWith(
           color: text,
@@ -340,7 +340,7 @@ class AppTheme {
 
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
-        indicatorColor: primary.withOpacity(0.16),
+        indicatorColor: primary.withValues(alpha: 0.16),
         height: 70,
         labelTextStyle: WidgetStatePropertyAll(
           textTheme.labelSmall?.copyWith(letterSpacing: 0.3),
@@ -365,7 +365,7 @@ class AppTheme {
         activeTrackColor: primary,
         inactiveTrackColor: outline,
         thumbColor: primary,
-        overlayColor: primary.withOpacity(0.15),
+        overlayColor: primary.withValues(alpha: 0.15),
       ),
 
       progressIndicatorTheme: ProgressIndicatorThemeData(

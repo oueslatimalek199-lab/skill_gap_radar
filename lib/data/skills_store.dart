@@ -15,9 +15,11 @@ const levelNames = {1: 'Beginner', 2: 'Intermediate', 3: 'Advanced'};
 
 int levelOf(String name) => _levels[name.toLowerCase()] ?? 2;
 
-Future<void> loadSkills() async {
+Future<bool> loadSkills() async {
   final r = await api('GET', '/skills');
-  if (r == null || r.statusCode != 200) return;
+  if (r == null) return true;
+  if (r.statusCode == 401) return false;
+  if (r.statusCode != 200) return true;
 
   final data = jsonDecode(r.body) as List;
   _levels.clear();
@@ -29,6 +31,7 @@ Future<void> loadSkills() async {
     _levels[name.toLowerCase()] = level;
   }
   mySkills.value = names;
+  return true;
 }
 
 void clearSkills() {
